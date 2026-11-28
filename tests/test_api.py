@@ -535,3 +535,60 @@ def test_join_and_message_length_limits(client):
                                            "start": "x" * 1000, "end": "<b>"})
     entry = res.get_json()
     assert len(entry["start"]) == 5 and entry["end"] == ""
+
+
+def move(client, cid="u1", seat=None, **body):
+    return client.post("/board/move", json={"id": cid, "seat": seat, **body})
+
+
+def board_pos(client, cid="u1"):
+    return next(e for e in client.get("/board").get_json() if e["id"] == cid).get("pos")
+
+
+def test_move_requires_own_seat(client):
+    seat_a = join_seat(client, cid="a", name="Aさん")
+    seat_b = join_seat(client, cid="b", name="Bさん")
+    for seat in (None, "", seat_b):
+        assert move(client, cid="a", seat=seat, x=10).status_code == 403
+    assert move(client, cid="nobody", seat=seat_a, x=10).get_json() == {"error": "not joined"}
+    assert board_pos(client, "a") is None
+
+
+def test_move_absolute_and_clamp(client):
+    seat = join_seat(client)
+    res = move(client, seat=seat, x=20, y=80)
+    assert res.status_code == 200
+    assert res.get_json() == {"pos": {"x": 20, "y": 80}}
+    assert board_pos(client) == {"x": 20, "y": 80}
+    assert move(client, seat=seat, x=-5, y=500).get_json()["pos"] == {"x": 0, "y": 100}
+    # 片方の軸だけ送れば、もう片方はそのまま
+    assert move(client, seat=seat, x=33.6).get_json()["pos"] == {"x": 34, "y": 100}
+
+
+def test_move_relative(client):
+    seat = join_seat(client)
+    assert move(client, seat=seat, dx=10).get_json()["pos"] == {"x": 60, "y": 50}
+    assert move(client, seat=seat, dx=-5, dy=-20).get_json()["pos"] == {"x": 55, "y": 30}
+    assert move(client, seat=seat, dy=-100).get_json()["pos"] == {"x": 55, "y": 0}
+    # 同じ軸に両方あれば絶対指定が勝つ
+    assert move(client, seat=seat, x=5, dx=50).get_json()["pos"] == {"x": 5, "y": 0}
+
+
+def test_move_rejects_non_numbers(client):
+    seat = join_seat(client)
+    for body in ({}, {"x": "10"}, {"x": True}, {"dx": [1]}, {"y": None}):
+        res = move(client, seat=seat, **body)
+        assert res.status_code == 400, body
+    assert board_pos(client) is None
+    # 形のおかしいリクエストでも500にならない
+    assert client.post("/board/move", data="not json").status_code == 403
+
+
+def test_move_kept_on_edit_and_reset_on_leave(client):
+    seat = join_seat(client)
+    move(client, seat=seat, x=10, y=20)
+    assert join(client, name="じろう", seat=seat).status_code == 201
+    assert board_pos(client) == {"x": 10, "y": 20}
+    leave(client, seat=seat)
+    join_seat(client)
+    assert board_pos(client) is None

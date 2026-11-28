@@ -11,7 +11,7 @@ v1 ができる前から動いている接続方式の記録です。**新しく
 
 | パス | 中身 |
 |---|---|
-| `/board` | 在室者の配列 `[{id, name, task, start, end, room, pose, imgv, npc?, kind?, videoId?, url?}]` |
+| `/board` | 在室者の配列 `[{id, name, task, start, end, room, pose, imgv, npc?, kind?, videoId?, url?, pos?}]`。`pos`(`{x, y}`、セル内の位置)は自分のルームの拡大表示用で、接続側は無視してよい |
 | `/messages` | 発言の配列 `[{id?, uid?, name, text, time, ts?, image?, system?}]`(全件、古い順) |
 | `/status` | `{roomImageVersion, roomState, title, favicon, closingAt, discord, zoomId}` |
 | `/room-image.webp` | 部屋の絵(WebP) |

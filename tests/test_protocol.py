@@ -312,3 +312,14 @@ def test_v1_peer_rediscovers_when_due(loopback, monkeypatch):
 def peer_setting(area_id):
     from mokumoku.areas import find_area
     return find_area(area_id)
+
+
+# 動かした位置は自分のルームの拡大表示だけで使う。つながった相手には送らない
+def test_snapshot_omits_pos(client):
+    seat = join_seat(client)
+    client.post("/board/move", json={"id": "u1", "seat": seat, "x": 10, "y": 90})
+    doc = client.get("/world-api/v1/snapshot").get_json()
+    assert_valid("snapshot", doc)
+    (occupant,) = doc["space"]["occupants"]
+    assert "pos" not in occupant
+    assert occupant["cell"] == state.board["u1"]["room"] and occupant["npc"] is None

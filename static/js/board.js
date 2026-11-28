@@ -1,6 +1,6 @@
 // 在室者一覧と、入室・編集・退室のフォーム
 function renderBoard(entries) {
-  lastEntries = entries;
+  lastEntries = keepLocalPos(entries);
   renderWorld();
   updateMyStatus();
   // 自分のルームの行に、つながった相手ルームの行を続ける

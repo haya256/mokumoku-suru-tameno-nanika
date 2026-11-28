@@ -107,7 +107,39 @@ function renderRoomInto(tile, entries, charaUrl, roomLabel, visible, messages) {
   // 見えている間はfingerprintが変わらなくても毎pollチェックする(時計の位相合わせなど。
   // 非表示中に直しても無駄なうえ、表示された瞬間にCSSアニメーションが作り直した時刻で復活するため)
   if (visible) tile.liveCells.forEach(upkeep => upkeep());
+  applyCellPositions(tile, entries);
   renderBubbles(tile, occupants, messages);
+}
+
+// セルの中でキャラを動かした位置(隠し機能、move.js)をCSS変数に入れる。実際にずらすのは
+// 拡大表示中の自分のルームだけ(style.cssの.tile.self.focused)。位置はフィンガープリントに入れない
+// (入れると動くたびにセルが作り直されてbobアニメーションがリセットされる)。
+// 旧方式の相手の/boardは検証なしで届くので、相手のマスでは位置を一切使わない
+function applyCellPositions(tile, entries) {
+  const posByRoom = new Map();
+  // 自分のキャラが居るセル(ドラッグで動かせるのはここだけ。move.js参照)
+  let myRoom = null;
+  if (tile.key === "self") {
+    (entries || []).forEach(e => {
+      if (e.id === clientId && !e.npc) myRoom = e.room;
+      if (!e.pos || typeof e.pos !== "object") return;
+      const clamp = v => Number.isFinite(v) ? Math.min(100, Math.max(0, v)) : 50;
+      posByRoom.set(e.room, { x: clamp(e.pos.x), y: clamp(e.pos.y) });
+    });
+  }
+  tile.cells.forEach((cell, i) => {
+    cell.classList.toggle("mine", i + 1 === myRoom);
+    const pos = posByRoom.get(i + 1);
+    [cell, tile.bubbleSlots[i]].forEach(el => {
+      if (pos) {
+        el.style.setProperty("--pos-x", pos.x);
+        el.style.setProperty("--pos-y", pos.y);
+      } else {
+        el.style.removeProperty("--pos-x");
+        el.style.removeProperty("--pos-y");
+      }
+    });
+  });
 }
 
 // 発言してからこの秒数のあいだ、キャラの上に吹き出しを出す

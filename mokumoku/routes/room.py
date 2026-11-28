@@ -9,7 +9,7 @@ from flask import Blueprint, jsonify
 
 from mokumoku import settings, state
 from mokumoku.auth import admin_label, check_passphrase, is_admin_passphrase, require_admin, seat_entry
-from mokumoku.forms import json_body, text_field
+from mokumoku.forms import json_body, number_field, text_field
 from mokumoku.kinds.base import clean_name
 from mokumoku.media import decode_chara_image, decode_chat_image
 from mokumoku.notify import add_system_message, discord_status, post_to_discord
@@ -138,7 +138,11 @@ def join_board():
     if raw is not None:
         custom_images[cid] = {"data": raw, "v": next_img_seq()}
     imgv = custom_images.get(cid, {}).get("v", 0)
+    pos = None if is_new else board[cid].get("pos")
     board[cid] = {"id": cid, "name": name, "start": start, "end": end, "task": task, "room": room, "pose": pose, "imgv": imgv}
+    # 入室中の編集では、動かしたセル内の位置をそのまま引き継ぐ
+    if pos:
+        board[cid]["pos"] = pos
     if is_new:
         admin_suffix = "（管理者）" if is_admin_passphrase(text_field(data, "passphrase")) else ""
         until = f"〜{end}" if end else "〜"
@@ -146,6 +150,36 @@ def join_board():
         seat_tokens[cid] = secrets.token_urlsafe(16)
         return jsonify({**board[cid], "seatToken": seat_tokens[cid]}), 201
     return jsonify(board[cid]), 201
+
+# 自分のキャラを自分のセルの中で動かす(隠し機能。画面の矢印キーとスクリプトの両方から呼ばれる)。
+# 位置は x, y とも0〜100(50,50がセルの中央)。x/yは絶対指定、dx/dyは今の位置からの相対指定で、
+# 同じ軸に両方あれば絶対指定を優先する。拡大表示した自分のルームでだけ使う値なので、
+# v1スナップショット(つながった相手ルーム)には載せない。システムメッセージやDiscordにも流さない
+POS_MIN, POS_MAX, POS_CENTER = 0, 100, 50
+
+@bp.route("/board/move", methods=["POST"])
+def move_board():
+    data = json_body()
+    entry = seat_entry(data)
+    if not entry:
+        joined = text_field(data, "id") in board
+        return jsonify({"error": "not your seat" if joined else "not joined"}), 403
+    current = entry.get("pos") or {"x": POS_CENTER, "y": POS_CENTER}
+    pos = {}
+    for axis in ("x", "y"):
+        absolute = number_field(data, axis)
+        delta = number_field(data, "d" + axis)
+        if absolute is not None:
+            value = absolute
+        elif delta is not None:
+            value = current[axis] + delta
+        else:
+            value = current[axis]
+        pos[axis] = int(round(min(POS_MAX, max(POS_MIN, value))))
+    if all(number_field(data, k) is None for k in ("x", "y", "dx", "dy")):
+        return jsonify({"error": "x, y, dx or dy required"}), 400
+    entry["pos"] = pos
+    return jsonify({"pos": pos})
 
 # クライアントが今保持している合言葉が管理者合言葉と一致するか確認するだけの読み取り専用エンドポイント。
 # 一致すればクライアント側で「強制退出」ボタンを表示する(実際の実行権限はkick側でも都度検証する)

@@ -1610,3 +1610,19 @@ button:hover { background: #555; }
 #myStatus {
   font-size: 0.9rem;
 }
+
+/* セルの中でキャラを動かす隠し機能(move.js)。位置(--pos-x/--pos-y、0〜100で50が中央)は
+   world.jsのapplyCellPositionsが入れる。ずらすのは拡大表示中の自分のルームだけで、
+   マップの小さいマスや上部に小さく固定中は今までどおり中央に出す。
+   キャラのぴょこぴょこ(bob)はtransformを使うので、別プロパティのtranslateでずらして干渉させない。
+   キャラは幅33%なので横は±33%まで、縦は名前バッジが隣のセルに大きくかからない±15%まで */
+#roomView:not(.docked) .tile.self.focused .cell,
+#roomView:not(.docked) .tile.self.focused .bubble-slot {
+  translate: calc((var(--pos-x, 50) - 50) * 0.66%) calc((var(--pos-y, 50) - 50) * 0.3%);
+  transition: translate .3s linear;
+}
+/* 自分のキャラはドラッグで動かせる(move.js)。指でなぞってもページがスクロールせず、
+   マウスで掴んでも文字選択にならないようにする。ドラッグ中は指に遅れずついてくるようtransitionを切る */
+#roomView:not(.docked) .tile.self.focused .cell.mine .chara { touch-action: none; user-select: none; -webkit-user-select: none; }
+.tile.dragging .cell,
+.tile.dragging .bubble-slot { transition: none !important; }

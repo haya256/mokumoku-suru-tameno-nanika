@@ -1,3 +1,5 @@
+import math
+
 from flask import request
 
 # リクエストのJSONを読むときの小さな道具。クライアントの入力は形を信用しない
@@ -13,3 +15,10 @@ def json_body():
 def text_field(data, key):
     value = (data or {}).get(key)
     return value.strip() if isinstance(value, str) else ""
+
+# 数値の項目を返す。int/floatで有限の値のときだけ(boolはintの仲間だが数値として扱わない)。それ以外はNone
+def number_field(data, key):
+    value = (data or {}).get(key)
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return value if math.isfinite(value) else None
