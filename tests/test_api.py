@@ -592,3 +592,88 @@ def test_move_kept_on_edit_and_reset_on_leave(client):
     leave(client, seat=seat)
     join_seat(client)
     assert board_pos(client) is None
+
+
+def coffee(client, cid="u1", seat=None):
+    return client.post("/board/coffee", json={"id": cid, "seat": seat})
+
+
+def board_coffee(client, cid="u1"):
+    return next(e for e in client.get("/board").get_json() if e["id"] == cid).get("coffee", False)
+
+
+def test_coffee_requires_own_seat(client):
+    seat_a = join_seat(client, cid="a", name="Aさん")
+    seat_b = join_seat(client, cid="b", name="Bさん")
+    for seat in (None, "", seat_b):
+        assert coffee(client, cid="a", seat=seat).status_code == 403
+    assert coffee(client, cid="nobody", seat=seat_a).get_json() == {"error": "not joined"}
+    assert client.post("/board/coffee", data="not json").status_code == 403
+    assert board_coffee(client, "a") is False
+
+
+def test_coffee_toggles_with_system_message(client):
+    seat = join_seat(client)
+    res = coffee(client, seat=seat)
+    assert res.status_code == 200 and res.get_json() == {"coffee": True}
+    assert board_coffee(client) is True
+    last = client.get("/messages").get_json()[-1]
+    assert last["system"] and "コーヒーブレイク中" in last["text"]
+    assert coffee(client, seat=seat).get_json() == {"coffee": False}
+    assert board_coffee(client) is False
+    last = client.get("/messages").get_json()[-1]
+    assert last["system"] and "コーヒーブレイクから戻りました" in last["text"]
+
+
+def test_coffee_kept_on_edit_and_reset_on_leave(client):
+    seat = join_seat(client)
+    coffee(client, seat=seat)
+    assert join(client, name="じろう", seat=seat).status_code == 201
+    assert board_coffee(client) is True
+    leave(client, seat=seat)
+    join_seat(client)
+    assert board_coffee(client) is False
+
+
+def move_cup(client, cid="u1", seat=None, **body):
+    return client.post("/board/coffee/move", json={"id": cid, "seat": seat, **body})
+
+
+def board_cup_pos(client, cid="u1"):
+    return next(e for e in client.get("/board").get_json() if e["id"] == cid).get("coffeePos")
+
+
+def test_coffee_move_requires_own_seat_and_break(client):
+    seat_a = join_seat(client, cid="a", name="Aさん")
+    seat_b = join_seat(client, cid="b", name="Bさん")
+    coffee(client, cid="a", seat=seat_a)
+    for seat in (None, "", seat_b):
+        assert move_cup(client, cid="a", seat=seat, x=10, y=10).status_code == 403
+    # コーヒーブレイク中でなければ動かせない
+    res = move_cup(client, cid="b", seat=seat_b, x=10, y=10)
+    assert res.status_code == 400 and res.get_json()["error"] == "not on coffee break"
+    assert board_cup_pos(client, "a") is None
+
+
+def test_coffee_move_clamps_to_around_chara(client):
+    seat = join_seat(client)
+    coffee(client, seat=seat)
+    res = move_cup(client, seat=seat, x=10.4, y=30)
+    assert res.status_code == 200 and res.get_json() == {"coffeePos": {"x": 10, "y": 30}}
+    assert board_cup_pos(client) == {"x": 10, "y": 30}
+    # キャラの周りより外へは出ない
+    assert move_cup(client, seat=seat, x=-500, y=-500).get_json()["coffeePos"] == {"x": -42, "y": 0}
+    assert move_cup(client, seat=seat, x=500, y=500).get_json()["coffeePos"] == {"x": 100, "y": 70}
+    for body in ({}, {"x": 10}, {"x": "10", "y": 10}, {"x": True, "y": 1}):
+        assert move_cup(client, seat=seat, **body).status_code == 400, body
+
+
+def test_coffee_pos_kept_on_edit_and_reset_on_leave(client):
+    seat = join_seat(client)
+    coffee(client, seat=seat)
+    move_cup(client, seat=seat, x=-20, y=50)
+    assert join(client, name="じろう", seat=seat).status_code == 201
+    assert board_cup_pos(client) == {"x": -20, "y": 50}
+    leave(client, seat=seat)
+    join_seat(client)
+    assert board_cup_pos(client) is None

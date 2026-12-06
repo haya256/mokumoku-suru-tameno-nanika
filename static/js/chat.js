@@ -182,10 +182,46 @@ textEl.addEventListener("paste", async e => {
   }
 });
 
+// チャット欄のスラッシュコマンド。「/英字」の1語だけを打ったときにここを引く。
+// 戻り値: true=実行できた(入力を消す) / false=失敗(入力を残す)
+const CHAT_COMMANDS = {
+  // キャラの手前に☕を出す・消すを切り替える(打つたびに切り替わる)
+  async coffeebreak() {
+    const result = await postJson("/board/coffee", { id: clientId, seat: seatToken() });
+    if (!result) return false;
+    if (result.error === "not joined") { alert("入室してから使ってください"); return false; }
+    if (result.error === "not your seat") { alert(NOT_YOUR_SEAT_MESSAGE); return false; }
+    if (result.error) { alert("コーヒーブレイクを切り替えられませんでした"); return false; }
+    return true;
+  },
+};
+
+// 「/coffeebreak」のような1語だけのときにコマンドとして扱う。
+// 「/etc/hosts を見て」のように空白やスラッシュを含む文は、ふつうの発言として送る
+const CHAT_COMMAND_PATTERN = /^\/([A-Za-z]+)$/;
+
+async function runChatCommand(text) {
+  const name = text.match(CHAT_COMMAND_PATTERN)[1].toLowerCase();
+  const command = Object.hasOwn(CHAT_COMMANDS, name) ? CHAT_COMMANDS[name] : null;
+  if (!command) {
+    alert(`/${name} というコマンドはありません`);
+    return;
+  }
+  if (!(await command())) return;
+  textEl.value = "";
+  textEl.style.height = "auto";
+  await poll();
+}
+
 form.addEventListener("submit", async e => {
   e.preventDefault();
   const text = textEl.value.trim();
   if (!text && !pendingImage) return;
+  // 画像を添付しているときは、コマンドではなく発言として送る
+  if (!pendingImage && CHAT_COMMAND_PATTERN.test(text)) {
+    await runChatCommand(text);
+    return;
+  }
   const result = await postJson("/messages", { id: clientId, seat: seatToken(), text, ...(pendingImage && { image: pendingImage }) });
   if (!result) return;
   if (result.error === "not joined") { alert("入室してから発言してください"); return; }

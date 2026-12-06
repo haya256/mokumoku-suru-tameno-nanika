@@ -139,10 +139,12 @@ def join_board():
         custom_images[cid] = {"data": raw, "v": next_img_seq()}
     imgv = custom_images.get(cid, {}).get("v", 0)
     pos = None if is_new else board[cid].get("pos")
+    kept = {} if is_new else {k: board[cid][k] for k in ("coffee", "coffeePos") if k in board[cid]}
     board[cid] = {"id": cid, "name": name, "start": start, "end": end, "task": task, "room": room, "pose": pose, "imgv": imgv}
-    # 入室中の編集では、動かしたセル内の位置をそのまま引き継ぐ
+    # 入室中の編集では、動かしたセル内の位置・コーヒーブレイク中かどうか・マグカップの位置をそのまま引き継ぐ
     if pos:
         board[cid]["pos"] = pos
+    board[cid].update(kept)
     if is_new:
         admin_suffix = "（管理者）" if is_admin_passphrase(text_field(data, "passphrase")) else ""
         until = f"〜{end}" if end else "〜"
@@ -180,6 +182,50 @@ def move_board():
         return jsonify({"error": "x, y, dx or dy required"}), 400
     entry["pos"] = pos
     return jsonify({"pos": pos})
+
+# コーヒーブレイク: チャット欄の /coffeebreak から呼ばれる。呼ぶたびに、キャラの手前に☕を出す・消すを切り替える。
+# 自分のルームの中だけの演出なので、v1スナップショット(つながった相手ルーム)には載せない
+@bp.route("/board/coffee", methods=["POST"])
+def toggle_coffee():
+    data = json_body()
+    entry = seat_entry(data)
+    if not entry:
+        joined = text_field(data, "id") in board
+        return jsonify({"error": "not your seat" if joined else "not joined"}), 403
+    coffee = not entry.get("coffee", False)
+    if coffee:
+        entry["coffee"] = True
+        add_system_message(f"☕ {entry['name']} がコーヒーブレイク中")
+    else:
+        entry.pop("coffee", None)
+        add_system_message(f"☕ {entry['name']} がコーヒーブレイクから戻りました")
+    return jsonify({"coffee": coffee})
+
+# マグカップの位置: キャラの絵の左上を(0,0)、右下を(100,100)としたときの、マグの左上の位置(%)。
+# 動かせるのはキャラの周りだけ。横はマグ1個分(幅42%)まで左右にはみ出せ、縦は頭の高さから足もとまで。
+# 画面側(static/js/move.js の COFFEE_MIN/MAX)と同じ値にそろえる
+COFFEE_POS_MIN = {"x": -42, "y": 0}
+COFFEE_POS_MAX = {"x": 100, "y": 70}
+
+# コーヒーブレイク中のマグカップだけを、キャラの周りで動かす(画面でマグをドラッグしたときに呼ばれる)。
+# キャラごと動かしたときは、マグはキャラの中にあるので一緒に動く(ここは呼ばれない)
+@bp.route("/board/coffee/move", methods=["POST"])
+def move_coffee():
+    data = json_body()
+    entry = seat_entry(data)
+    if not entry:
+        joined = text_field(data, "id") in board
+        return jsonify({"error": "not your seat" if joined else "not joined"}), 403
+    if not entry.get("coffee"):
+        return jsonify({"error": "not on coffee break"}), 400
+    pos = {}
+    for axis in ("x", "y"):
+        value = number_field(data, axis)
+        if value is None:
+            return jsonify({"error": "x and y required"}), 400
+        pos[axis] = int(round(min(COFFEE_POS_MAX[axis], max(COFFEE_POS_MIN[axis], value))))
+    entry["coffeePos"] = pos
+    return jsonify({"coffeePos": pos})
 
 # クライアントが今保持している合言葉が管理者合言葉と一致するか確認するだけの読み取り専用エンドポイント。
 # 一致すればクライアント側で「強制退出」ボタンを表示する(実際の実行権限はkick側でも都度検証する)

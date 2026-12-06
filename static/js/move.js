@@ -10,14 +10,23 @@ const MOVE_HOLD_MS = 3000;    // 最後に動かしてからこの間は、poll�
 let localPos = null;          // 手元で動かした最新の位置 {x, y}
 let localPosAt = 0;           // 最後に動かした時刻
 let moveSendTimer = null;
+// コーヒーブレイク中のマグカップの位置(キャラの絵に対する%)。考え方はキャラの位置と同じ
+let localCupPos = null;
+let localCupPosAt = 0;
+let cupSendTimer = null;
 
 const MOVE_KEYS = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
 
 // renderBoardから呼ばれる。動かした直後は、送信前・送信中の古い位置がpollで届いて
 // 一瞬戻って見えるので、自分の位置だけ手元の値に差し替える
 function keepLocalPos(entries) {
-  if (!localPos || Date.now() - localPosAt > MOVE_HOLD_MS) return entries;
-  return entries.map(e => e.id === clientId && !e.npc ? { ...e, pos: { ...localPos } } : e);
+  const now = Date.now();
+  const pos = localPos && now - localPosAt <= MOVE_HOLD_MS ? localPos : null;
+  const cup = localCupPos && now - localCupPosAt <= MOVE_HOLD_MS ? localCupPos : null;
+  if (!pos && !cup) return entries;
+  return entries.map(e => e.id === clientId && !e.npc
+    ? { ...e, ...(pos && { pos: { ...pos } }), ...(cup && e.coffee && { coffeePos: { ...cup } }) }
+    : e);
 }
 
 function isTypingTarget(el) {
@@ -35,6 +44,16 @@ function sendMove() {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ id: clientId, seat: seatToken(), x: localPos.x, y: localPos.y }),
+  }).catch(() => {});
+}
+
+function sendCupMove() {
+  cupSendTimer = null;
+  if (!localCupPos) return;
+  fetch("/board/coffee/move", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id: clientId, seat: seatToken(), x: localCupPos.x, y: localCupPos.y }),
   }).catch(() => {});
 }
 
@@ -57,13 +76,15 @@ document.addEventListener("keydown", e => {
 // ---- ドラッグ(スマホの指・PCのマウス共通、Pointer Events) ----
 // 拡大表示中の自分のルームで、自分のキャラ(.cell.mine .chara)を掴んだときだけ動かす。
 // 他人やNPCのキャラ、マップの小さいマス、上部に小さく固定中は今までどおり(タップで状態ウィンドウ)。
-// 少しでも動いたらドラッグとみなし、離したあとのclickを1回だけ握りつぶして状態ウィンドウを開かせない
+// 少しでも動いたらドラッグとみなし、離したあとのclickを1回だけ握りつぶして状態ウィンドウを開かせない。
+// コーヒーブレイク中のマグカップ(.coffee)を掴んだときは、マグだけをキャラの周りで動かす。
+// キャラを掴んだときは、マグはキャラの中にあるので一緒に動く
 const DRAG_THRESHOLD_PX = 6;
 // style.cssの translate の係数(セル幅・高さに対する%/位置1あたり)と揃える。指の動いた量を位置に直すのに使う
 const MOVE_SCALE_X = 0.0066;
 const MOVE_SCALE_Y = 0.003;
 
-let drag = null; // {pointerId, startX, startY, base, cell, moved}
+let drag = null; // {pointerId, startX, startY, base, cell, moved, cup(マグを掴んだときだけ: キャラの要素)}
 let suppressNextClick = false;
 
 worldMapEl.addEventListener("pointerdown", e => {
@@ -73,6 +94,13 @@ worldMapEl.addEventListener("pointerdown", e => {
   if (!cell || !cell.closest(".tile.self.focused") || roomViewEl.classList.contains("docked")) return;
   const me = lastEntries.find(en => en.id === clientId && !en.npc);
   if (!me) return;
+  const cupEl = e.target.closest(".coffee");
+  if (cupEl && me.coffee) {
+    const base = (localCupPos && Date.now() - localCupPosAt <= MOVE_HOLD_MS) ? localCupPos : (me.coffeePos || COFFEE_DEFAULT);
+    drag = { pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, base: { ...base }, cell, moved: false, cup: chara };
+    cupEl.setPointerCapture?.(e.pointerId);
+    return;
+  }
   const base = (localPos && Date.now() - localPosAt <= MOVE_HOLD_MS) ? localPos : (me.pos || { x: 50, y: 50 });
   drag = { pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, base: { ...base }, cell, moved: false };
   chara.setPointerCapture?.(e.pointerId);
@@ -86,6 +114,18 @@ worldMapEl.addEventListener("pointermove", e => {
     if (Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
     drag.moved = true;
     drag.cell.closest(".tile").classList.add("dragging");
+  }
+  if (drag.cup) {
+    // マグの位置はキャラの絵の大きさに対する%。指の動いた量をキャラの幅・高さで割って直す
+    const box = drag.cup.getBoundingClientRect();
+    if (!box.width || !box.height) return;
+    localCupPos = { x: clampCoffee("x", drag.base.x + dx / box.width * 100),
+                    y: clampCoffee("y", drag.base.y + dy / box.height * 100) };
+    localCupPosAt = Date.now();
+    lastEntries = keepLocalPos(lastEntries);
+    renderWorld();
+    if (!cupSendTimer) cupSendTimer = setTimeout(sendCupMove, MOVE_SEND_MS);
+    return;
   }
   const rect = drag.cell.getBoundingClientRect();
   if (!rect.width || !rect.height) return;
@@ -103,9 +143,16 @@ function endDrag(e) {
   if (drag.moved) {
     drag.cell.closest(".tile").classList.remove("dragging");
     suppressNextClick = e.type === "pointerup";
-    localPosAt = Date.now();
-    clearTimeout(moveSendTimer);
-    sendMove(); // 離した位置は間引かずにすぐ送る
+    // 離した位置は間引かずにすぐ送る
+    if (drag.cup) {
+      localCupPosAt = Date.now();
+      clearTimeout(cupSendTimer);
+      sendCupMove();
+    } else {
+      localPosAt = Date.now();
+      clearTimeout(moveSendTimer);
+      sendMove();
+    }
   }
   drag = null;
 }

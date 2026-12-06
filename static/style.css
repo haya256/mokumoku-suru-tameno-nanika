@@ -1626,3 +1626,26 @@ button:hover { background: #555; }
 #roomView:not(.docked) .tile.self.focused .cell.mine .chara { touch-action: none; user-select: none; -webkit-user-select: none; }
 .tile.dragging .cell,
 .tile.dragging .bubble-slot { transition: none !important; }
+
+/* コーヒーブレイク(/coffeebreak)。キャラ(.chara)の中に置き、手の高さ・右手側にマグカップの絵を重ねる。
+   絵はキャラのスプライトと同じドット絵(static/img/coffee-break.png、16×17ドットを8倍にしたもの)。
+   幅はキャラの幅に対する割合で決める(スプライト1コマは約38ドット幅なので、16ドットのマグは約42%) */
+.cell .chara { position: relative; }
+.cell .chara .coffee {
+  position: absolute;
+  /* 位置はドラッグで置いた値(world.jsのapplyCoffeePositions)。未設定なら右手の高さ */
+  left: calc(var(--cup-x, 52) * 1%);
+  top: calc(var(--cup-y, 41) * 1%);
+  width: 42%;
+  aspect-ratio: 16 / 17;
+  z-index: 1;
+  background: url("/static/img/coffee-break.png") center / contain no-repeat;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+/* 自分のマグカップはドラッグで動かせる(move.js)。拡大表示中の自分のルームでだけ掴めるようにする */
+#roomView:not(.docked) .tile.self.focused .cell.mine .chara .coffee {
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+}

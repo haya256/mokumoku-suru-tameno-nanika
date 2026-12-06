@@ -72,6 +72,8 @@ function renderRoomInto(tile, entries, charaUrl, roomLabel, visible, messages) {
     npc: !!e.npc, kind: e.kind || "basic", videoId: String(e.videoId ?? ""),
     // 相手ルームの住人ならそのエリアのid(自分のルームならnull)。NPCの絵の参照先を切り替えるのに使う
     peerId: tile.key === "self" ? null : tile.key,
+    // コーヒーブレイク中(/coffeebreak)。自分のルームの中だけの演出なので、相手ルームの値は使わない
+    coffee: tile.key === "self" && e.coffee === true,
   }));
   // 再生中のYouTube NPCが退室していたら再生状態を破棄する(次のポーリングで気づく)
   if (tile.playingNpcId && !occupants.some(o => o.id === tile.playingNpcId)) {
@@ -108,7 +110,35 @@ function renderRoomInto(tile, entries, charaUrl, roomLabel, visible, messages) {
   // 非表示中に直しても無駄なうえ、表示された瞬間にCSSアニメーションが作り直した時刻で復活するため)
   if (visible) tile.liveCells.forEach(upkeep => upkeep());
   applyCellPositions(tile, entries);
+  applyCoffeePositions(tile, entries);
   renderBubbles(tile, occupants, messages);
+}
+
+// コーヒーブレイク中のマグカップを、ドラッグで置いた位置(キャラの絵に対する%)に出す。
+// キャラの位置と同じく、フィンガープリントに入れずCSS変数で動かす(入れると動かすたびにセルが作り直される)。
+// マグは自分のルームの中だけの演出なので、相手のマスでは何もしない
+function applyCoffeePositions(tile, entries) {
+  if (tile.key !== "self") return;
+  (entries || []).forEach(e => {
+    const cup = e.coffee === true && tile.cells[e.room - 1]?.querySelector(".coffee");
+    if (!cup) return;
+    const p = e.coffeePos;
+    if (p && Number.isFinite(p.x) && Number.isFinite(p.y)) {
+      cup.style.setProperty("--cup-x", clampCoffee("x", p.x));
+      cup.style.setProperty("--cup-y", clampCoffee("y", p.y));
+    } else {
+      cup.style.removeProperty("--cup-x");
+      cup.style.removeProperty("--cup-y");
+    }
+  });
+}
+
+// マグカップを動かせる範囲(キャラの絵の左上を0、右下を100とした%)。サーバーのCOFFEE_POS_MIN/MAXとそろえる
+const COFFEE_MIN = { x: -42, y: 0 };
+const COFFEE_MAX = { x: 100, y: 70 };
+const COFFEE_DEFAULT = { x: 52, y: 41 };
+function clampCoffee(axis, v) {
+  return Math.round(Math.min(COFFEE_MAX[axis], Math.max(COFFEE_MIN[axis], v)));
 }
 
 // セルの中でキャラを動かした位置(隠し機能、move.js)をCSS変数に入れる。実際にずらすのは

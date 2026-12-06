@@ -24,6 +24,14 @@ registerKind({
       portrait = { custom: false, position };
     }
     chara.style.animationDelay = `${(o.room * 0.3) % 2}s`;
+    // コーヒーブレイク中(/coffeebreak)は、キャラの手の高さにマグカップの絵を重ねる。
+    // キャラの中に入れて、上下にぴょこぴょこ動くのも一緒にする。見た目はstyle.cssの.coffeeで決める
+    if (o.coffee) {
+      const cup = document.createElement("div");
+      cup.className = "coffee";
+      cup.setAttribute("aria-label", "コーヒーブレイク中");
+      chara.appendChild(cup);
+    }
     openStatusOnClick(chara, o, portrait, tile, roomLabel);
     const badge = buildBadge(o.name);
     badge.title = o.task;

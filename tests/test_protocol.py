@@ -88,6 +88,16 @@ def test_snapshot_avatar_points_to_served_image(client):
     assert client.get(occupant["avatar"]["url"]).data == png
 
 
+def test_snapshot_hides_coffee(client):
+    # コーヒーブレイクは自分のルームの中だけの演出なので、相手ルームに渡すスナップショットには出さない
+    seat = join_seat(client, cid="u1")
+    client.post("/board/coffee", json={"id": "u1", "seat": seat})
+    client.post("/board/coffee/move", json={"id": "u1", "seat": seat, "x": 0, "y": 0})
+    assert state.board["u1"]["coffee"] is True and state.board["u1"]["coffeePos"] == {"x": 0, "y": 0}
+    doc = client.get("/world-api/v1/snapshot").get_json()
+    assert_valid("snapshot", doc)
+    assert "coffee" not in json.dumps(doc["space"]["occupants"])
+
 def test_snapshot_message_limit(client):
     for i in range(protocol_v1.MESSAGE_LIMIT + 30):
         state.messages.append({"id": f"m{i}", "name": "x", "text": str(i), "time": "", "ts": float(i)})

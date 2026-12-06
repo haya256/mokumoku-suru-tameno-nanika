@@ -20,7 +20,7 @@ MIN_POLL_INTERVAL = 5
 MESSAGE_LIMIT = 200  # 新しいものから何件返すか(spec §5)
 
 # boardのエントリのうち、在室者の共通項目。NPCはこれ以外のキー(videoIdなど種別ごとのfields)を props に入れる
-_OCCUPANT_KEYS = {"id", "name", "task", "start", "end", "room", "pose", "imgv", "npc", "kind", "pos"}
+_OCCUPANT_KEYS = {"id", "name", "task", "start", "end", "room", "pose", "imgv", "npc", "kind", "pos", "coffee", "coffeePos"}
 
 
 def discovery():
