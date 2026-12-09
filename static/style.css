@@ -1628,8 +1628,8 @@ button:hover { background: #555; }
 .tile.dragging .bubble-slot { transition: none !important; }
 
 /* コーヒーブレイク(/coffeebreak)。キャラ(.chara)の中に置き、手の高さ・右手側にマグカップの絵を重ねる。
-   絵はキャラのスプライトと同じドット絵(static/img/coffee-break.png、16×17ドットを8倍にしたもの)。
-   幅はキャラの幅に対する割合で決める(スプライト1コマは約38ドット幅なので、16ドットのマグは約42%) */
+   絵はドット絵(static/img/coffee-break.png、40×49ドットを4倍にしたもの。画像生成AIで描いて背景を抜いた)。
+   幅はキャラの幅に対する割合で決める(キャラの手に持てるくらいの大きさとして約42%) */
 .cell .chara { position: relative; }
 .cell .chara .coffee {
   position: absolute;
@@ -1637,7 +1637,7 @@ button:hover { background: #555; }
   left: calc(var(--cup-x, 52) * 1%);
   top: calc(var(--cup-y, 41) * 1%);
   width: 42%;
-  aspect-ratio: 16 / 17;
+  aspect-ratio: 40 / 49;
   z-index: 1;
   background: url("/static/img/coffee-break.png") center / contain no-repeat;
   image-rendering: pixelated;
