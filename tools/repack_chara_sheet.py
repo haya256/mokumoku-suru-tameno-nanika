@@ -49,7 +49,7 @@ def find_blobs(alpha, w, h):
     return blobs
 
 
-def repack(src, cell_w, cell_h, bottom):
+def repack(src, cell_w, cell_h, bottom, min_blob=3):
     w, h = src.size
     alpha = src.getchannel("A").tobytes()
     src_cw, src_ch = w / COLS, h / ROWS
@@ -57,6 +57,8 @@ def repack(src, cell_w, cell_h, bottom):
     # マスごとに、そのマスのキャラのかたまりを集める
     cells = {}
     for pixels, cx, cy, x0, y0, x1, y1 in find_blobs(alpha, w, h):
+        if len(pixels) < min_blob:
+            continue  # 1〜2ピクセルだけの点は、生成のときのノイズなので捨てる
         key = (min(int(cy // src_ch), ROWS - 1), min(int(cx // src_cw), COLS - 1))
         cells.setdefault(key, []).append((pixels, x0, y0, x1, y1))
 
@@ -96,11 +98,13 @@ def main():
     ap.add_argument("dst")
     ap.add_argument("--cell", default="120x180", help="新しい1マスの大きさ(幅x高さ)。縦横比は 2:3 にする")
     ap.add_argument("--bottom", type=int, default=6, help="足もとの下にあける余白(ピクセル)")
+    ap.add_argument("--min-blob", type=int, default=3,
+                    help="これより小さい(ピクセル数)かたまりはノイズとして捨てる。0 なら全部残す")
     args = ap.parse_args()
     cell_w, cell_h = (int(v) for v in args.cell.lower().split("x"))
 
     src = Image.open(args.src).convert("RGBA")
-    out, report = repack(src, cell_w, cell_h, args.bottom)
+    out, report = repack(src, cell_w, cell_h, args.bottom, args.min_blob)
     out.save(args.dst, optimize=True)
     widest = max(report, key=lambda t: t[2])
     tallest = max(report, key=lambda t: t[3])
