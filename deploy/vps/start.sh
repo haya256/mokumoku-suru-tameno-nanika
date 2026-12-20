@@ -8,6 +8,7 @@
 # 止めるときは deploy/vps/stop.sh。
 # 何もインストールしない(venv/ と cloudflared は用意済みの前提で、確かめるだけ)。
 # DISCORD_WEBHOOK_URL や PORT などの環境変数は、そのまま server.py に引き継ぐ。
+# config/start_note.txt があれば、起動できたあとの最後にその中身を表示する(自分用の「このあとやること」メモ)。
 set -euo pipefail
 
 # どこに clone しても動くよう、スクリプトの場所からリポジトリのルートを割り出す
@@ -20,6 +21,7 @@ TUNNEL_PID_FILE="$RUN_DIR/cloudflared.pid"
 SERVER_LOG="$RUN_DIR/server.log"
 TUNNEL_LOG="$RUN_DIR/cloudflared.log"
 CLOSING_AT_FILE="config/closing_at.txt"
+START_NOTE_FILE="config/start_note.txt"
 URL_WAIT_SECONDS=60
 
 DURATION="${1:-4h}"
@@ -150,3 +152,11 @@ if [ ! -s "$PASS_FILE" ]; then
     echo "注意: 合言葉($PASS_FILE)が未設定です。URLを知っている人は誰でも書き込めます"
 fi
 echo "ログ: $SERVER_LOG / $TUNNEL_LOG"
+
+# 起動のたびに忘れずにやりたいこと(参加者への案内など)を、URLと一緒に目に入るよう最後に出す
+if [ -s "$START_NOTE_FILE" ]; then
+    echo
+    echo "--- $START_NOTE_FILE ---"
+    cat "$START_NOTE_FILE"
+    echo "------------------------"
+fi
